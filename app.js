@@ -100,7 +100,7 @@ function widget(target,symbol,chart=false){
  script.src='https://s3.tradingview.com/external-embedding/embed-widget-'+(chart?'symbol-overview':'single-quote')+'.js';
  script.textContent=JSON.stringify(chart?{
   symbols:[[symbol.split(':')[1],symbol+'|1D']],chartOnly:false,width:'100%',height:'100%',
-  locale:'kr',colorTheme:theme,autosize:true,isTransparent:true,showVolume:true,showMA:false,hideDateRanges:false,
+  locale:'kr',colorTheme:theme,autosize:true,isTransparent:false,backgroundColor:theme==='dark'?'#131f18':'#fffef8',widgetFontColor:theme==='dark'?'#f2f6ea':'#18251a',fontColor:theme==='dark'?'#c9d7ce':'#4d6554',gridLineColor:theme==='dark'?'#314334':'#dbe3d7',upColor:theme==='dark'?'#ff8583':'#b9222a',downColor:theme==='dark'?'#86b8ff':'#174eab',headerFontSize:'large',showVolume:true,showMA:false,hideDateRanges:false,
   hideMarketStatus:false,hideSymbolLogo:true,scalePosition:'right',scaleMode:'Normal',fontSize:'11',chartType:'area',
   dateRanges:['1d|1','5d|15','1m|60','3m|1D','12m|1D'],timeHoursFormat:'24-hours',lineWidth:2
  }:{symbol,width:'100%',colorTheme:theme,isTransparent:true,locale:'kr'});
@@ -119,12 +119,12 @@ function quotes(){
   mini.setAttribute('symbol',all[code]);mini.setAttribute('transparent','');
   mini.setAttribute('aria-label',code+' 현재가 및 등락률');
   mini.addEventListener('tv-link-open',e=>{e.preventDefault();e.stopPropagation();detail(code)});
-  const credit=document.createElement('a');credit.className='widget-link';credit.href='https://www.tradingview.com/symbols/'+all[code].replace(':','-')+'/';credit.target='_blank';credit.rel='noopener noreferrer';credit.textContent='TradingView';
-  target.replaceChildren(mini,credit);
+  const tap=document.createElement('button');tap.className='quote-hit';tap.type='button';tap.setAttribute('aria-label',code+' 상세 열기');tap.addEventListener('click',()=>detail(code));
+  target.replaceChildren(mini,tap);
  }
  if(!tvModule){
   tvModule=document.createElement('script');tvModule.type='module';tvModule.src='https://widgets.tradingview-widget.com/w/en/tv-mini-chart.js';
-  tvModule.addEventListener('error',()=>{for(const [id,code] of [['q-tqqq','TQQQ'],['q-soxl','SOXL']])widget($(id),all[code])},{once:true});
+  tvModule.addEventListener('error',()=>{for(const id of ['q-tqqq','q-soxl']){const t=$(id);t.querySelector('tv-mini-chart')?.remove();const note=document.createElement('span');note.className='widget-fallback';note.textContent='시세 연결 안 됨 · 상세에서 확인';t.prepend(note)}},{once:true});
   document.head.append(tvModule);
  }
 }
@@ -168,7 +168,7 @@ async function installApp(){if(pendingInstall){const p=pendingInstall;pendingIns
  $('enter-board').addEventListener('click',()=>{
   document.body.classList.remove('launch');window.scrollTo(0,0);
   const root=document.documentElement;
-  if(!isInstalled()&&!document.fullscreenElement&&document.fullscreenEnabled&&root.requestFullscreen){try{root.requestFullscreen({navigationUI:'hide'}).catch(()=>{})}catch{}}
+  if(!document.fullscreenElement&&document.fullscreenEnabled&&root.requestFullscreen){try{root.requestFullscreen({navigationUI:'hide'}).catch(()=>{})}catch{}}
   if(!loadedQuotes){quotes();loadedQuotes=true}
   wantWake=true;keepAwake();resume();$('exit-board').focus({preventScroll:true});
  });
