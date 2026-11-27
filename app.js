@@ -103,8 +103,8 @@ function widget(target,symbol,chart=false){
  script.textContent=JSON.stringify(chart?{
   symbols:[[symbol.split(':')[1],symbol+'|1D']],chartOnly:false,width:'100%',height:'100%',
   locale:'kr',colorTheme:theme,autosize:true,isTransparent:false,backgroundColor:theme==='dark'?'#131f18':'#fffef8',widgetFontColor:theme==='dark'?'#f2f6ea':'#18251a',fontColor:theme==='dark'?'#c9d7ce':'#4d6554',gridLineColor:theme==='dark'?'#314334':'#dbe3d7',upColor:theme==='dark'?'#ff8583':'#b9222a',downColor:theme==='dark'?'#86b8ff':'#174eab',headerFontSize:'large',showVolume:true,showMA:false,hideDateRanges:false,
-  hideMarketStatus:false,hideSymbolLogo:true,scalePosition:'right',scaleMode:'Normal',fontSize:'11',changeMode:'no-values',chartType:'line',lineType:0,lineColor:theme==='dark'?'#dbc694':'#795c26',
-  dateRanges:['1d|1','5d|15','1m|60','3m|1D','12m|1D'],timeHoursFormat:'24-hours',lineWidth:2
+  hideMarketStatus:false,hideSymbolLogo:true,scalePosition:'right',scaleMode:'Normal',fontSize:'11',changeMode:'no-values',chartType:'candlesticks',borderUpColor:theme==='dark'?'#ff8583':'#b9222a',borderDownColor:theme==='dark'?'#86b8ff':'#174eab',wickUpColor:theme==='dark'?'#ff8583':'#b9222a',wickDownColor:theme==='dark'?'#86b8ff':'#174eab',volumeUpColor:theme==='dark'?'#ff858380':'#b9222a80',volumeDownColor:theme==='dark'?'#86b8ff80':'#174eab80',
+  dateRanges:['1d|5','5d|15','1m|60','3m|1D','12m|1D'],timeHoursFormat:'24-hours',lineWidth:2
  }:{symbol,width:'100%',colorTheme:theme,isTransparent:true,locale:'kr'});
  root.append(inner,credit,script);target.replaceChildren(root);
  const obs=new MutationObserver(()=>{const frame=inner.querySelector('iframe');if(frame){frame.addEventListener('load',()=>error.remove(),{once:true});obs.disconnect()}});
@@ -155,7 +155,8 @@ function detail(code,rebuild=false){
    ticker.addEventListener('tv-link-open',e=>e.preventDefault());detailQuote.append(ticker);
   }
  }
- set('detail-note',btc?'차트: TradingView의 업비트 KRW-BTC.':'기간을 바꿔 장중 시세와 최근 5거래일 흐름을 볼 수 있어요. 무료 위젯은 지연 시세이며, 갱신 주기는 제공사 기준입니다.');
+ $('detail-note').hidden=btc;
+ set('detail-note',btc?'':'미국 ETF · 지연 시세');
  if(!rebuild&&!$('details').open)$('details').showModal();
  widget($('detail-chart'),all[code],true);render();
 }
