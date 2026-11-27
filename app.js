@@ -110,24 +110,41 @@ function widget(target,symbol,chart=false){
  script.addEventListener('error',()=>{error.textContent='위젯 연결 불가 · TradingView에서 보기';obs.disconnect()},{once:true});
  setTimeout(()=>obs.disconnect(),15000);
 }
-let tvModule=null;
+const tvModules=new Set();
+const mobileQuotes=matchMedia('(max-width:759px)');
+let compactQuoteFailed=false;
 function quotes(){
  if(document.body.classList.contains('launch'))return;
+ const compact=mobileQuotes.matches&&!compactQuoteFailed;
+ const tag=compact?'tv-tickers':'tv-mini-chart';
  for(const [id,code] of [['q-tqqq','TQQQ'],['q-soxl','SOXL']]){
-  const target=$(id);if(target.querySelector('tv-mini-chart'))continue;
-  const mini=document.createElement('tv-mini-chart');
-  mini.setAttribute('symbol',all[code]);mini.setAttribute('transparent','');
-  mini.setAttribute('aria-label',code+' 현재가 및 등락률');
-  mini.addEventListener('tv-link-open',e=>{e.preventDefault();e.stopPropagation();detail(code)});
+  const target=$(id);if(target.querySelector(tag))continue;
+  const quote=document.createElement(tag);
+  quote.setAttribute(compact?'symbols':'symbol',all[code]);
+  if(compact){
+   quote.setAttribute('direction','horizontal');
+   quote.setAttribute('item-size','compact');
+   quote.setAttribute('hide-chart','');
+  }else quote.setAttribute('transparent','');
+  quote.setAttribute('aria-label',code+' 현재가 및 등락률');
+  quote.addEventListener('tv-link-open',e=>{e.preventDefault();e.stopPropagation();detail(code)});
   const tap=document.createElement('button');tap.className='quote-hit';tap.type='button';tap.setAttribute('aria-label',code+' 상세 열기');tap.addEventListener('click',()=>detail(code));
-  target.replaceChildren(mini,tap);
+  target.replaceChildren(quote,tap);
  }
- if(!tvModule){
-  tvModule=document.createElement('script');tvModule.type='module';tvModule.src='https://widgets.tradingview-widget.com/w/en/tv-mini-chart.js';
-  tvModule.addEventListener('error',()=>{for(const id of ['q-tqqq','q-soxl']){const t=$(id);t.querySelector('tv-mini-chart')?.remove();const note=document.createElement('span');note.className='widget-fallback';note.textContent='시세 연결 안 됨 · 상세에서 확인';t.prepend(note)}},{once:true});
-  document.head.append(tvModule);
+ if(!tvModules.has(tag)){
+  tvModules.add(tag);
+  const module=document.createElement('script');module.type='module';module.src='https://widgets.tradingview-widget.com/w/en/'+tag+'.js';
+  module.addEventListener('error',()=>{
+   if(compact){compactQuoteFailed=true;quotes();return}
+   for(const id of ['q-tqqq','q-soxl']){
+    const t=$(id);const failed=t.querySelector(tag);if(!failed)continue;
+    const note=document.createElement('span');note.className='widget-fallback';note.textContent='시세 연결 안 됨 · 상세에서 확인';failed.replaceWith(note);
+   }
+  },{once:true});
+  document.head.append(module);
  }
 }
+mobileQuotes.addEventListener('change',quotes);
 function detail(code,rebuild=false){
  selected=code;
  const btc=code==='BTC';
