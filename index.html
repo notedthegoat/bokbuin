@@ -13,7 +13,7 @@
 <link rel="icon" href="./icon-192.png">
 <link rel="stylesheet" href="./style.css?v=4">
 <title>복부인 · 시세 전광판</title>
-<script src="./app.js?v=11" defer></script>
+<script src="./app.js?v=12" defer></script>
 <style id="mobile-board-reflow">
 /* Use flowing rows instead of clipping enlarged Android system text. */
 @media (max-width:759px) and (orientation:portrait), (display-mode:standalone) and (max-width:759px), (display-mode:fullscreen) and (max-width:759px) {
@@ -34,8 +34,12 @@
 }
   /* Add optical space before USD without changing numbers or other glyphs. */
   @font-face {font-family:QuoteCurrencyGap;src:url(data:font/woff2;base64,d09GMgABAAAAAAFYAAoAAAAAArAAAAEOAAEAAAAAAAAAAAAAAAAAAAAAAAAAAAAABmAANAo0SwE2AiQDCAsGAAQgBYEHByYbDQJILgt4Q3PqMXFtbRhMtRx8hLuuD6dTIqrGsuf2PsSOZRywAxTqjYoxqUjQgpRgG/27U7uuXYfL41duQ5Jo1moHBTnfCQ9hs/JZ2SJDZ5WL9d+Wx0mXWCDeXRJl0YNpQGli49kMB7oxnnwR3kyrlqovqn4QBjprQGfHYCgXjk6pLa8AgC3QUFhRghXdFrouGI72bQmABjqCOSwAOiBz99PwMP2cmm6PMy/1/U5PE5JJIAhPpKL/n6j6gs+dfw3zM1p/7QOlgbAs+wEQdyVirgyjmUPciqA7BrtYQUAzbkVJnxTbVmfbzLm6vLvZ4iM5YvIr9Q8uuLbGLAxdMUoNrHvQnUokw2SOSoEYiVMAAAA=) format("woff2");unicode-range:U+0055;font-display:swap}
-  .card.etf .quote tv-tickers {--tv-widget-font-family:QuoteCurrencyGap,system-ui,sans-serif;display:block;width:100%;max-width:100%;height:90px;overflow:visible;pointer-events:none;zoom:1;-webkit-text-size-adjust:100%;text-size-adjust:100%}
-  .card.etf .quote tv-tickers:not(:defined)::before {content:"시세 연결 중…";display:block;padding:12px 3px;color:var(--sub);font-size:.8rem}
+  .card.etf .quote tv-tickers, .detail-quote tv-tickers {--tv-widget-font-family:QuoteCurrencyGap,system-ui,sans-serif;display:block;width:100%;max-width:100%;height:90px;overflow:visible;pointer-events:none;zoom:1;-webkit-text-size-adjust:100%;text-size-adjust:100%}
+  .detail-quote {margin:0;min-height:0}
+  .metrics .detail-daily {font-weight:750;font-size:.88rem}
+  .metrics .detail-daily.positive {color:var(--up-kr)}
+  .metrics .detail-daily.negative {color:var(--down-kr)}
+  .card.etf .quote tv-tickers:not(:defined)::before, .detail-quote tv-tickers:not(:defined)::before {content:"시세 연결 중…";display:block;padding:12px 3px;color:var(--sub);font-size:.8rem}
 </style>
 </head>
 <body class="launch">
@@ -78,13 +82,14 @@
  <header class="dialog-head"><div><p class="eyebrow" id="detail-kicker">MARKET DETAIL</p><h2 id="detail-title"></h2></div><button class="close" type="button" data-close="details" aria-label="상세 닫기">×</button></header>
  <section id="btc-detail" hidden>
   <div class="metrics">
-   <div><span>업비트 · KRW-BTC</span><strong id="d-up">—</strong><small id="t-up"></small></div>
+   <div><span>업비트 · KRW-BTC</span><strong id="d-up">—</strong><small id="d-up-change" class="detail-daily" aria-label="업비트 전일 대비 등락률">—</small><small id="t-up"></small></div>
    <div><span>바이낸스 · BTC/USDT</span><strong id="d-bn">—</strong><small id="t-bn"></small></div>
    <div><span>달러·원 환율 · 일일 기준</span><strong id="d-fx">—</strong><small id="t-fx"></small></div>
    <div><span>김치 프리미엄 · 추정</span><strong id="d-pr">—</strong><small id="t-pr"></small></div>
   </div>
   <p class="note">김프 = (업비트 원화가 ÷ (바이낸스 USDT가 × 달러·원) − 1) × 100. 원래 계산과 같이 1 USDT ≈ 1 USD로 봅니다. 환율은 일일 기준값이라 순간 환율과 다를 수 있어요. <a href="https://www.exchangerate-api.com/" target="_blank" rel="noopener">Rates by Exchange Rate API</a></p>
  </section>
+ <div id="detail-quote" class="quote detail-quote" hidden></div>
  <div class="chart" id="detail-chart"></div>
  <p class="note" id="detail-note"></p>
 </dialog>
