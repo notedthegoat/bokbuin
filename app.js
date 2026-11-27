@@ -27,7 +27,9 @@ function render(){
  set('up-price',upText);
  set('premium',pp);
  const daily=Number.isFinite(up?.pct)?up.pct:null;
- set('btc-daily',daily===null?'—':(daily>0?'+':'')+ko(daily,2)+'%');side('btc-daily',daily);
+ const dailyText=daily===null?'—':(daily>0?'+':'')+ko(daily,2)+'%';
+ set('btc-daily',dailyText);side('btc-daily',daily);
+ if($('d-up-change')){set('d-up-change',dailyText);side('d-up-change',daily)}
  set('btc-status',!navigator.onLine?'오프라인':u?(b?(f?'실시간 체결':'환율 확인 중'):'바이낸스 연결 중'):up?'업비트 마지막 시세':upCtl.fail?'업비트 재연결 중':'업비트 연결 중');
  set('d-up',upText);set('d-bn',bn?ko(bn.p,2)+' USDT':'—');set('d-fx',fx?ko(fx.p,2)+' 원':'—');set('d-pr',pp);side('d-pr',p);
  set('t-up',up?(u?'':'지연 · ')+stamp(up.ts):'연결 대기');
@@ -101,7 +103,7 @@ function widget(target,symbol,chart=false){
  script.textContent=JSON.stringify(chart?{
   symbols:[[symbol.split(':')[1],symbol+'|1D']],chartOnly:false,width:'100%',height:'100%',
   locale:'kr',colorTheme:theme,autosize:true,isTransparent:false,backgroundColor:theme==='dark'?'#131f18':'#fffef8',widgetFontColor:theme==='dark'?'#f2f6ea':'#18251a',fontColor:theme==='dark'?'#c9d7ce':'#4d6554',gridLineColor:theme==='dark'?'#314334':'#dbe3d7',upColor:theme==='dark'?'#ff8583':'#b9222a',downColor:theme==='dark'?'#86b8ff':'#174eab',headerFontSize:'large',showVolume:true,showMA:false,hideDateRanges:false,
-  hideMarketStatus:false,hideSymbolLogo:true,scalePosition:'right',scaleMode:'Normal',fontSize:'11',chartType:'area',
+  hideMarketStatus:false,hideSymbolLogo:true,scalePosition:'right',scaleMode:'Normal',fontSize:'11',changeMode:'no-values',chartType:'line',lineType:0,lineColor:theme==='dark'?'#dbc694':'#795c26',
   dateRanges:['1d|1','5d|15','1m|60','3m|1D','12m|1D'],timeHoursFormat:'24-hours',lineWidth:2
  }:{symbol,width:'100%',colorTheme:theme,isTransparent:true,locale:'kr'});
  root.append(inner,credit,script);target.replaceChildren(root);
@@ -142,6 +144,17 @@ function detail(code,rebuild=false){
  const btc=code==='BTC';
  set('detail-title',btc?'비트코인':code);set('detail-kicker',btc?'CRYPTO DETAIL':'US ETF · CHART');
  $('btc-detail').hidden=!btc;
+ const detailQuote=$('detail-quote');
+ if(detailQuote){
+  detailQuote.hidden=btc;detailQuote.replaceChildren();
+  if(!btc){
+   const ticker=document.createElement('tv-tickers');
+   ticker.setAttribute('symbols',all[code]);ticker.setAttribute('direction','horizontal');
+   ticker.setAttribute('item-size','compact');ticker.setAttribute('hide-chart','');
+   ticker.setAttribute('aria-label',code+' 전일 대비 등락률');
+   ticker.addEventListener('tv-link-open',e=>e.preventDefault());detailQuote.append(ticker);
+  }
+ }
  set('detail-note',btc?'차트: TradingView의 업비트 KRW-BTC.':'기간을 바꿔 장중 시세와 최근 5거래일 흐름을 볼 수 있어요. 무료 위젯은 지연 시세이며, 갱신 주기는 제공사 기준입니다.');
  if(!rebuild&&!$('details').open)$('details').showModal();
  widget($('detail-chart'),all[code],true);render();
