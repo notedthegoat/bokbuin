@@ -13,7 +13,7 @@
 <link rel="icon" href="./icon-192.png">
 <link rel="stylesheet" href="./style.css?v=4">
 <title>복부인 · 시세 전광판</title>
-<script src="./app.js?v=4" defer></script>
+<script src="./app.js?v=10" defer></script>
 <style id="mobile-board-reflow">
 /* Use flowing rows instead of clipping enlarged Android system text. */
 @media (max-width:759px) and (orientation:portrait), (display-mode:standalone) and (max-width:759px), (display-mode:fullscreen) and (max-width:759px) {
@@ -33,6 +33,8 @@
   .btc-price {min-width:0;max-width:100%;white-space:normal;overflow-wrap:anywhere;line-height:1.16}
   .btc-meta,.foot {flex-wrap:wrap;row-gap:4px;line-height:1.35}
 }
+  .card.etf .quote tv-tickers {display:block;width:100%;max-width:100%;height:90px;overflow:visible;pointer-events:none;zoom:1;-webkit-text-size-adjust:100%;text-size-adjust:100%}
+  .card.etf .quote tv-tickers:not(:defined)::before {content:"시세 연결 중…";display:block;padding:12px 3px;color:var(--sub);font-size:.8rem}
 </style>
 </head>
 <body class="launch">
