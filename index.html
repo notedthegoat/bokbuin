@@ -13,7 +13,7 @@
 <link rel="icon" href="./icon-192.png">
 <link rel="stylesheet" href="./style.css?v=4">
 <title>복부인 · 시세 전광판</title>
-<script src="./app.js?v=12" defer></script>
+<script src="./app.js?v=14" defer></script>
 <style id="mobile-board-reflow">
 /* Use flowing rows instead of clipping enlarged Android system text. */
 @media (max-width:759px) and (orientation:portrait), (display-mode:standalone) and (max-width:759px), (display-mode:fullscreen) and (max-width:759px) {
@@ -35,7 +35,18 @@
   /* Add optical space before USD without changing numbers or other glyphs. */
   @font-face {font-family:QuoteCurrencyGap;src:url(data:font/woff2;base64,d09GMgABAAAAAAFYAAoAAAAAArAAAAEOAAEAAAAAAAAAAAAAAAAAAAAAAAAAAAAABmAANAo0SwE2AiQDCAsGAAQgBYEHByYbDQJILgt4Q3PqMXFtbRhMtRx8hLuuD6dTIqrGsuf2PsSOZRywAxTqjYoxqUjQgpRgG/27U7uuXYfL41duQ5Jo1moHBTnfCQ9hs/JZ2SJDZ5WL9d+Wx0mXWCDeXRJl0YNpQGli49kMB7oxnnwR3kyrlqovqn4QBjprQGfHYCgXjk6pLa8AgC3QUFhRghXdFrouGI72bQmABjqCOSwAOiBz99PwMP2cmm6PMy/1/U5PE5JJIAhPpKL/n6j6gs+dfw3zM1p/7QOlgbAs+wEQdyVirgyjmUPciqA7BrtYQUAzbkVJnxTbVmfbzLm6vLvZ4iM5YvIr9Q8uuLbGLAxdMUoNrHvQnUokw2SOSoEYiVMAAAA=) format("woff2");unicode-range:U+0055;font-display:swap}
   .card.etf .quote tv-tickers, .detail-quote tv-tickers {--tv-widget-font-family:QuoteCurrencyGap,system-ui,sans-serif;display:block;width:100%;max-width:100%;height:90px;overflow:visible;pointer-events:none;zoom:1;-webkit-text-size-adjust:100%;text-size-adjust:100%}
-  #detail-chart iframe {filter:url(#detail-kr-palette)}
+  @media (min-width:350px) {
+    .card.etf .quote tv-tickers, .detail-quote tv-tickers {zoom:1.10;height:82px}
+  }
+  @media (min-width:390px) {
+    .card.etf .quote tv-tickers, .detail-quote tv-tickers {zoom:1.22;height:78px}
+  }
+  @media (min-width:760px) and (max-width:1049px) {
+    .card.etf .quote tv-tickers {zoom:1;height:90px}
+  }
+  @media (min-width:1050px) {
+    .card.etf .quote tv-tickers, .detail-quote tv-tickers {zoom:1.40;height:74px}
+  }
   .detail-quote {margin:0;min-height:0}
   .metrics .detail-daily {font-weight:750;font-size:.88rem}
   .metrics .detail-daily.positive {color:var(--up-kr)}
@@ -44,20 +55,6 @@
 </style>
 </head>
 <body class="launch">
-<svg width="0" height="0" aria-hidden="true" focusable="false" style="position:absolute;pointer-events:none">
- <defs>
-  <filter id="detail-kr-palette" color-interpolation-filters="sRGB" x="0%" y="0%" width="100%" height="100%">
-   <!-- Map TradingView's teal gain and red loss strokes to the board's own palette. Alpha masks leave labels and neutral pixels unchanged. -->
-   <feColorMatrix in="SourceGraphic" type="matrix" values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  -2.5 2.5 0 0 -.24" result="gainMask"/>
-   <feColorMatrix in="SourceGraphic" type="matrix" values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  2.5 -2.5 0 0 -.24" result="lossMask"/>
-   <feFlood style="flood-color:var(--up-kr)" result="gainColor"/>
-   <feComposite in="gainColor" in2="gainMask" operator="in" result="gain"/>
-   <feFlood style="flood-color:var(--down-kr)" result="lossColor"/>
-   <feComposite in="lossColor" in2="lossMask" operator="in" result="loss"/>
-   <feMerge><feMergeNode in="SourceGraphic"/><feMergeNode in="gain"/><feMergeNode in="loss"/></feMerge>
-  </filter>
- </defs>
-</svg>
 <div class="shell">
 <header class="top">
  <div class="brand"><img src="./icon-180.png" width="47" height="47" alt=""><div><h1>복부인</h1><span>MARKET BOARD</span></div></div>
