@@ -60,7 +60,7 @@ function stream(url,onopen,onmessage,minDelay){
  x.stall=()=>{if(x.socket?.readyState===1&&clock()-(x.lastMsg||x.last)>55000)x.socket.close()};
  return x;
 }
-const upCtl=stream('wss://api.upbit.com/websocket/v1',JSON.stringify([{ticket:'bokbuin-market-board'},{type:'ticker',codes:['KRW-BTC']},{format:'DEFAULT'}]),d=>d.code==='KRW-BTC'&&setSample('up',d.trade_price,d.trade_timestamp||d.timestamp,{pct:Number.isFinite(d.signed_change_rate)?d.signed_change_rate*100:null}),15000);
+const upCtl=stream('wss://api.upbit.com/websocket/v1',JSON.stringify([{ticket:'bokbuin-market-board'},{type:'ticker',codes:['KRW-BTC']},{type:'candle.1s',codes:['KRW-BTC']},{format:'DEFAULT'}]),d=>d.type==='candle.1s'?upbitSecond(d,true):d.code==='KRW-BTC'&&setSample('up',d.trade_price,d.trade_timestamp||d.timestamp,{pct:Number.isFinite(d.signed_change_rate)?d.signed_change_rate*100:null}),15000);
 const bnCtl=stream('wss://data-stream.binance.vision/ws/btcusdt@miniTicker',null,d=>d.s==='BTCUSDT'&&setSample('bn',d.c,d.E),6000);
 let lastUpRest=0,lastBnRest=0,upBusy=false,bnBusy=false;
 async function fallback(){
@@ -92,7 +92,7 @@ function applyTheme(){
  document.querySelector('meta[name="theme-color"]').content=theme==='dark'?'#0b1410':'#f4f5ed';
  $('theme').setAttribute('aria-label',theme==='dark'?'라이트 모드로 전환':'다크 모드로 전환');
 }
-function widget(target,symbol,chart=false){
+function widget(target,symbol,chart=false,period=null){
  const root=document.createElement('div');root.className='tradingview-widget-container';
  const inner=document.createElement('div');inner.className='tradingview-widget-container__widget';
  const error=document.createElement('a');error.className='widget-fallback';error.href='https://www.tradingview.com/symbols/'+symbol.replace(':','-')+'/';error.target='_blank';error.rel='noopener noreferrer';error.textContent='TradingView에서 시세 보기';
@@ -101,10 +101,10 @@ function widget(target,symbol,chart=false){
  const script=document.createElement('script');script.type='text/javascript';script.async=true;
  script.src='https://s3.tradingview.com/external-embedding/embed-widget-'+(chart?'symbol-overview':'single-quote')+'.js';
  script.textContent=JSON.stringify(chart?{
-  symbols:[[symbol.split(':')[1],symbol+'|1D']],chartOnly:false,width:'100%',height:'100%',
-  locale:'kr',colorTheme:theme,autosize:true,isTransparent:false,backgroundColor:theme==='dark'?'#131f18':'#fffef8',widgetFontColor:theme==='dark'?'#f2f6ea':'#18251a',fontColor:theme==='dark'?'#c9d7ce':'#4d6554',gridLineColor:theme==='dark'?'#314334':'#dbe3d7',upColor:theme==='dark'?'#ff8583':'#b9222a',downColor:theme==='dark'?'#86b8ff':'#174eab',headerFontSize:'large',showVolume:true,showMA:false,hideDateRanges:false,
+  symbols:[[symbol.split(':')[1],symbol+'|'+(period?.[2]||'1d').toUpperCase()]],chartOnly:false,width:'100%',height:'100%',
+  locale:'kr',colorTheme:theme,autosize:true,isTransparent:false,backgroundColor:theme==='dark'?'#131f18':'#fffef8',widgetFontColor:theme==='dark'?'#f2f6ea':'#18251a',fontColor:theme==='dark'?'#c9d7ce':'#4d6554',gridLineColor:theme==='dark'?'#314334':'#dbe3d7',upColor:theme==='dark'?'#ff8583':'#b9222a',downColor:theme==='dark'?'#86b8ff':'#174eab',headerFontSize:'large',showVolume:true,showMA:false,hideDateRanges:!!period,
   hideMarketStatus:false,hideSymbolLogo:true,scalePosition:'right',scaleMode:'Normal',fontSize:'11',changeMode:'no-values',chartType:'candlesticks',borderUpColor:theme==='dark'?'#ff8583':'#b9222a',borderDownColor:theme==='dark'?'#86b8ff':'#174eab',wickUpColor:theme==='dark'?'#ff8583':'#b9222a',wickDownColor:theme==='dark'?'#86b8ff':'#174eab',volumeUpColor:theme==='dark'?'#ff858380':'#b9222a80',volumeDownColor:theme==='dark'?'#86b8ff80':'#174eab80',
-  dateRanges:['1d|5','5d|15','1m|60','3m|1D','12m|1D'],timeHoursFormat:'24-hours',lineWidth:2
+  dateRanges:period?[period[2]+'|'+period[0]]:['1d|5','5d|15','1m|60','3m|1D','12m|1D'],timeHoursFormat:'24-hours',lineWidth:2
  }:{symbol,width:'100%',colorTheme:theme,isTransparent:true,locale:'kr'});
  root.append(inner,credit,script);target.replaceChildren(root);
  const obs=new MutationObserver(()=>{const frame=inner.querySelector('iframe');if(frame){frame.addEventListener('load',()=>error.remove(),{once:true});obs.disconnect()}});
@@ -139,6 +139,126 @@ function quotes(){
   document.head.append(tvModule);
  }
 }
+// Chart periods are distinct from the quote refresh cadence.
+const chartPeriods=[
+ ['1S','1초봉'],['1','1분봉','1d'],['3','3분봉','1d'],['5','5분봉','1d'],
+ ['15','15분봉','5d'],['30','30분봉','5d'],['240','240분봉','1m'],['1D','일봉','3m']
+];
+const chartChoice={TQQQ:'5',SOXL:'5',BTC:'5'};
+const chartEl=$('detail-chart');
+const periods=document.createElement('div');
+periods.className='periods';
+periods.setAttribute('role','group');
+periods.setAttribute('aria-label','캔들 주기');
+const intervalNote=document.createElement('p');
+intervalNote.className='period-note note';
+intervalNote.id='period-note';
+chartEl.before(periods,intervalNote);
+const intervalCSS=document.createElement('style');
+intervalCSS.textContent=`
+ .periods{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:6px;margin:.7rem 0 .45rem}
+ .periods button{min-width:0;min-height:36px;border:1px solid currentColor;border-radius:8px;padding:.3em .1em;color:inherit;background:transparent;font:inherit;font-size:clamp(11px,2.8vw,13px);font-weight:700}
+ .periods button[aria-pressed=true]{background:#42614a;color:#fff;border-color:#42614a}
+ .periods button:disabled{opacity:.42;cursor:not-allowed}
+ .period-note{margin:.2rem 0 .55rem}
+ .second-candles{height:100%;display:flex;flex-direction:column;padding:12px;box-sizing:border-box}
+ .second-candles p{margin:0;font-size:.8em}
+ .second-candles svg{width:100%;height:100%;min-height:170px}
+ @media(max-width:570px){.periods{grid-template-columns:repeat(4,minmax(0,1fr))}}
+`;
+document.head.append(intervalCSS);
+for(const [value,label] of chartPeriods){
+ const button=document.createElement('button');button.type='button';button.textContent=label;
+ button.dataset.interval=value;button.setAttribute('aria-pressed','false');
+ button.addEventListener('click',()=>{if(selected&&chartChoice[selected]!==value){chartChoice[selected]=value;drawDetailChart(selected)}});
+ periods.append(button);
+}
+
+const secBars=new Map();
+let secHistoryAt=0,secHistoryBusy=false,secHistError=false,secSvg=null,secStatus=null,lastSecondStream=0;
+const svgNS='http://www.w3.org/2000/svg';
+function upbitSecond(d,isStream=false){
+ if(isStream&&(d.type!=='candle.1s'||d.code!=='KRW-BTC'))return false;
+ if(!isStream&&d.market!=='KRW-BTC')return false;
+ const ts=Date.parse(String(d.candle_date_time_utc).replace(/Z$/,'')+'Z');
+ const [o,h,l,c]=[d.opening_price,d.high_price,d.low_price,d.trade_price].map(Number);
+ if(!Number.isFinite(ts)||![o,h,l,c].every(positive)||h<Math.max(o,c,l)||l>Math.min(o,c))return false;
+ const old=secBars.get(ts), update=Number(d.timestamp)||0;
+ if(old&&(old.isStream&&!isStream||old.update>update))return true;
+ secBars.set(ts,{ts,o,h,l,c,isStream,update});
+ if(isStream)lastSecondStream=clock();
+ const cutoff=clock()-180000;
+ for(const key of secBars.keys())if(key<cutoff)secBars.delete(key);
+ renderSeconds();
+ return true;
+}
+function secNode(tag,attrs,value){
+ const node=document.createElementNS(svgNS,tag);
+ for(const [k,v] of Object.entries(attrs))node.setAttribute(k,v);
+ if(value!==undefined)node.textContent=value;
+ return node;
+}
+function renderSeconds(){
+ if(!secSvg||!secStatus||selected!=='BTC'||chartChoice.BTC!=='1S')return;
+ const end=Math.floor(clock()/1000)*1000;
+ const start=end-59000;
+ const points=[...secBars.values()].filter(v=>v.ts>=start&&v.ts<=end).sort((a,b)=>a.ts-b.ts);
+ secStatus.textContent=points.length
+  ? '업비트 KRW-BTC · 최근 60초 · 마지막 캔들 '+stamp(points.at(-1).ts)
+  : !navigator.onLine?'오프라인 · 업비트 초봉을 연결할 수 없어요'
+  : secHistError&&clock()-lastSecondStream>18000?'업비트 연결 대기 · 수신한 초봉이 아직 없어요'
+  : '업비트 1초봉을 불러오는 중';
+ if(!points.length){if(secSvg.childNodes.length)secSvg.replaceChildren();return}
+ const dark=theme==='dark',up=dark?'#ff8583':'#b9222a',down=dark?'#86b8ff':'#174eab',fg=dark?'#c9d7ce':'#4d6554',grid=dark?'#314334':'#dbe3d7';
+ const hi=Math.max(...points.map(v=>v.h)),lo=Math.min(...points.map(v=>v.l));
+ const pad=Math.max(1000,(hi-lo)*.12),min=lo-pad,max=hi+pad;
+ const y=p=>16+172*(max-p)/(max-min);
+ const nodes=[];
+ for(let i=0;i<4;i++){
+  const row=16+i*(172/3),price=max-i*(max-min)/3;
+  nodes.push(secNode('line',{x1:8,x2:340,y1:row,y2:row,stroke:grid}),secNode('text',{x:346,y:row+3,fill:fg,'font-size':10},ko(price)));
+ }
+ for(const v of points){
+  const x=10+(v.ts-start)/1000*5.5, color=v.c>=v.o?up:down;
+  nodes.push(secNode('line',{x1:x,x2:x,y1:y(v.h),y2:y(v.l),stroke:color,'stroke-width':1.15}),
+   secNode('rect',{x:x-1.65,y:Math.min(y(v.o),y(v.c)),width:3.3,height:Math.max(1.6,Math.abs(y(v.o)-y(v.c))),fill:color}));
+ }
+ const lab=ts=>kst.format(ts);
+ nodes.push(secNode('text',{x:8,y:210,fill:fg,'font-size':10},lab(start)),secNode('text',{x:340,y:210,fill:fg,'font-size':10,'text-anchor':'end'},lab(end)+' KST'));
+ secSvg.replaceChildren(...nodes);
+}
+async function getSecondHistory(){
+ if(!navigator.onLine||secHistoryBusy||clock()-secHistoryAt<12000)return;
+ secHistoryBusy=true;secHistoryAt=clock();secHistError=false;
+ try{
+  const bars=await json('https://api.upbit.com/v1/candles/seconds?market=KRW-BTC&count=100',7000);
+  if(!Array.isArray(bars))throw new Error('invalid candles');
+  for(const bar of bars)upbitSecond(bar);
+ }catch{secHistError=true}
+ finally{secHistoryBusy=false;renderSeconds()}
+}
+function drawDetailChart(code){
+ const frame=chartChoice[code];
+ secSvg=null;secStatus=null;
+ for(const button of periods.querySelectorAll('button')){
+  button.disabled=code!=='BTC'&&button.dataset.interval==='1S';
+  button.setAttribute('aria-pressed',String(button.dataset.interval===frame));
+  if(button.disabled){button.title='현재 시세 공급원은 ETF 1초봉을 제공하지 않아요';button.setAttribute('aria-describedby','period-note')}
+  else{button.removeAttribute('title');button.removeAttribute('aria-describedby')}
+ }
+ intervalNote.textContent=code==='BTC'?(frame==='1S'?'체결이 없는 초에는 캔들을 그리지 않아요.':''):'ETF 1초봉은 현재 공급원에서 제공하지 않아요.';
+ intervalNote.hidden=!intervalNote.textContent;
+ if(code==='BTC'&&frame==='1S'){
+  const wrap=document.createElement('div');wrap.className='second-candles';
+  secStatus=document.createElement('p');
+  secSvg=secNode('svg',{viewBox:'0 0 416 220',role:'img','aria-label':'최근 60초 비트코인 원화 초봉 차트'});
+  wrap.append(secStatus,secSvg);chartEl.replaceChildren(wrap);
+  renderSeconds();getSecondHistory();
+  return;
+ }
+ widget(chartEl,all[code],true,chartPeriods.find(([key])=>key===frame));
+}
+
 function detail(code,rebuild=false){
  selected=code;
  const btc=code==='BTC';
@@ -158,14 +278,14 @@ function detail(code,rebuild=false){
  $('detail-note').hidden=btc;
  set('detail-note',btc?'':'미국 ETF · 지연 시세');
  if(!rebuild&&!$('details').open)$('details').showModal();
- widget($('detail-chart'),all[code],true);render();
+ drawDetailChart(code);render();
 }
 document.querySelectorAll('[data-symbol]').forEach(b=>{
  b.addEventListener('click',()=>detail(b.dataset.symbol));
  b.closest('.card').addEventListener('click',e=>{if(!e.target.closest('a,button,iframe'))detail(b.dataset.symbol)});
 });
 document.querySelectorAll('[data-close]').forEach(b=>b.addEventListener('click',()=>$(b.dataset.close).close()));
-$('details').addEventListener('close',()=>{selected=null;$('detail-chart').replaceChildren()});
+$('details').addEventListener('close',()=>{selected=null;secSvg=null;secStatus=null;$('detail-chart').replaceChildren()});
 $('theme').addEventListener('click',()=>{theme=theme==='dark'?'light':'dark';storage.set('bok-theme',theme);applyTheme();loadedQuotes=false;if(!document.body.classList.contains('launch')){quotes();loadedQuotes=true}if(selected)detail(selected,true)});
 let wantWake=false,screenLock=null,wakePending=false;
 async function keepAwake(){
@@ -207,5 +327,6 @@ if(isInstalled()){$('install').classList.add('off');$('home-install').classList.
 function resume(){if(!document.hidden&&!document.body.classList.contains('launch')){upCtl.open();bnCtl.open();upCtl.stall();bnCtl.stall();fetchFx();fallback();keepAwake();render()}}
 document.addEventListener('visibilitychange',resume);window.addEventListener('online',resume);
 applyTheme();quotes();resume();setInterval(render,1000);
+setInterval(()=>{if(!document.hidden&&secSvg)renderSeconds()},1000);
 setInterval(()=>{if(!document.hidden&&!document.body.classList.contains('launch')){bnCtl.stall();upCtl.open();bnCtl.open();fallback();fetchFx()}},15000);
 if('serviceWorker' in navigator&&/^https?:$/.test(location.protocol))navigator.serviceWorker.register('./sw.js').catch(()=>{});
