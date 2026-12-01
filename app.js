@@ -41,7 +41,7 @@ async function json(url,ms=9500){
  const a=new AbortController(),t=setTimeout(()=>a.abort(),ms);
  try{const r=await fetch(url,{signal:a.signal,credentials:'omit',cache:'no-store'});if(!r.ok)throw new Error('HTTP '+r.status);return await r.json()}finally{clearTimeout(t)}
 }
-function stream(url,onopen,onmessage,minDelay){
+function stream(url,onopen,onmessage,minDelay,whenOpen){
  const x={socket:null,last:0,lastMsg:0,fail:0,retry:0,blocked:0};
  function schedule(){if(!x.retry&&navigator.onLine&&!document.body.classList.contains('launch')){const delay=Math.max(minDelay,Math.min(60000,1500*2**Math.min(x.fail,6)),x.blocked-clock(),minDelay-(clock()-x.last));x.retry=setTimeout(()=>{x.retry=0;open()},delay)}}
  function open(){
@@ -51,7 +51,7 @@ function stream(url,onopen,onmessage,minDelay){
   let sock;try{sock=new WebSocket(url)}catch{x.fail++;schedule();return}
   x.socket=sock;x.lastMsg=0;sock.binaryType='arraybuffer';
   const guard=setTimeout(()=>{if(sock.readyState===0)sock.close()},12000);
-  sock.onopen=()=>{clearTimeout(guard);if(onopen)sock.send(onopen)};
+  sock.onopen=()=>{clearTimeout(guard);if(onopen)sock.send(onopen);whenOpen?.()};
   sock.onmessage=ev=>{try{const d=JSON.parse(typeof ev.data==='string'?ev.data:new TextDecoder().decode(ev.data));if(onmessage(d)){x.lastMsg=clock();x.fail=0}}catch{}};
   sock.onerror=()=>{if(sock.readyState<2)sock.close()};
   sock.onclose=()=>{clearTimeout(guard);if(x.socket===sock)x.socket=null;x.fail++;schedule()};
@@ -60,14 +60,19 @@ function stream(url,onopen,onmessage,minDelay){
  x.stall=()=>{if(x.socket?.readyState===1&&clock()-(x.lastMsg||x.last)>55000)x.socket.close()};
  return x;
 }
-const upCtl=stream('wss://api.upbit.com/websocket/v1',JSON.stringify([{ticket:'bokbuin-market-board'},{type:'ticker',codes:['KRW-BTC']},{type:'candle.1s',codes:['KRW-BTC']},{format:'DEFAULT'}]),d=>d.type==='candle.1s'?upbitSecond(d,true):d.code==='KRW-BTC'&&setSample('up',d.trade_price,d.trade_timestamp||d.timestamp,{pct:Number.isFinite(d.signed_change_rate)?d.signed_change_rate*100:null}),15000);
+const upCtl=stream('wss://api.upbit.com/websocket/v1',JSON.stringify([{ticket:'bokbuin-market-board'},{type:'ticker',codes:['KRW-BTC']},{type:'candle.1s',codes:['KRW-BTC']},{type:'candle.1m',codes:['KRW-BTC']},{format:'DEFAULT'}]),d=>d.type==='candle.1s'?upbitSecond(d,true):d.type==='candle.1m'?takeMinute(d,true):d.code==='KRW-BTC'&&setSample('up',d.trade_price,d.trade_timestamp||d.timestamp,{pct:Number.isFinite(d.signed_change_rate)?d.signed_change_rate*100:null}),15000,()=>{if(minuteSvg){minuteNeedsHistory=true;refreshMinutes()}});
 const bnCtl=stream('wss://data-stream.binance.vision/ws/btcusdt@miniTicker',null,d=>d.s==='BTCUSDT'&&setSample('bn',d.c,d.E),6000);
 let lastUpRest=0,lastBnRest=0,upBusy=false,bnBusy=false;
+function reserveUpRest(){
+ if(!navigator.onLine||document.hidden||clock()-Math.max(lastUpRest,upCtl.last)<11000)return false;
+ lastUpRest=clock();
+ upCtl.blocked=Math.max(upCtl.blocked,lastUpRest+11000);
+ return true;
+}
 async function fallback(){
  if(document.hidden||!navigator.onLine)return;
- if(!ready(source.up,'up')&&upCtl.fail>0&&!upBusy&&clock()-upCtl.last>12000&&clock()-lastUpRest>=25000){
-  lastUpRest=clock();upBusy=true;
-  if(!upCtl.socket)upCtl.blocked=Math.max(upCtl.blocked,clock()+12000);
+ if(!ready(source.up,'up')&&upCtl.fail>0&&!upBusy&&clock()-upCtl.last>12000&&clock()-lastUpRest>=25000&&reserveUpRest()){
+  upBusy=true;
   try{const d=(await json('https://api.upbit.com/v1/ticker?markets=KRW-BTC'))[0];if(d?.market==='KRW-BTC')setSample('up',d.trade_price,d.trade_timestamp||d.timestamp,{pct:Number.isFinite(d.signed_change_rate)?d.signed_change_rate*100:null})}catch{}finally{upBusy=false}
  }
  if(!ready(source.bn,'bn')&&bnCtl.fail>0&&!bnBusy&&clock()-lastBnRest>=20000){
@@ -164,6 +169,8 @@ intervalCSS.textContent=`
  .second-candles{height:100%;display:flex;flex-direction:column;padding:12px;box-sizing:border-box}
  .second-candles p{margin:0;font-size:.8em}
  .second-candles svg{width:100%;height:100%;min-height:170px}
+ .minute-candles p+p{margin-top:4px;font-variant-numeric:tabular-nums}
+ .minute-candles strong{font-weight:700}
  @media(max-width:570px){.periods{grid-template-columns:repeat(4,minmax(0,1fr))}}
 `;
 document.head.append(intervalCSS);
@@ -228,32 +235,107 @@ function renderSeconds(){
  secSvg.replaceChildren(...nodes);
 }
 async function getSecondHistory(){
- if(!navigator.onLine||secHistoryBusy||clock()-secHistoryAt<12000)return;
+ if(secHistoryBusy||clock()-secHistoryAt<12000||!reserveUpRest())return;
  secHistoryBusy=true;secHistoryAt=clock();secHistError=false;
  try{
   const bars=await json('https://api.upbit.com/v1/candles/seconds?market=KRW-BTC&count=100',7000);
   if(!Array.isArray(bars))throw new Error('invalid candles');
   for(const bar of bars)upbitSecond(bar);
  }catch{secHistError=true}
- finally{secHistoryBusy=false;renderSeconds()}
+ finally{secHistoryBusy=false;if(!secHistError)secondNeedsHistory=false;renderSeconds()}
+}
+// Upbit minute candles are actual trade candles, not samples of the quote ticker.
+const minuteBars=new Map();
+let minuteSvg=null,minuteStatus=null,minuteOhlc=null,minutePaint='',minuteStreamAt=0;
+let minuteNeedsHistory=false,minuteHistoryBusy=false,minuteHistoryFailed=false,minuteRetryAt=0,secondNeedsHistory=false;
+const minuteBoundary=()=>Math.floor(clock()/60000)*60000;
+function takeMinute(d,stream=false,draw=true){
+ if(!d||(stream?(d.type!=='candle.1m'||d.code!=='KRW-BTC'):d.market!=='KRW-BTC'))return false;
+ const ts=Date.parse(String(d.candle_date_time_utc).replace(/Z$/,'')+'Z');
+ const [o,h,l,c]=[d.opening_price,d.high_price,d.low_price,d.trade_price].map(Number);
+ if(!Number.isFinite(ts)||ts%60000!==0||ts>minuteBoundary()+60000||![o,h,l,c].every(positive)||h<Math.max(o,c)||l>Math.min(o,c))return false;
+ const old=minuteBars.get(ts), update=Number(d.timestamp)||0;
+ if(stream)minuteStreamAt=clock();
+ // Backfill missing candles, including after reconnect. For the current bar,
+ // a received live event outranks the HTTP snapshot. For elapsed candles a
+ // new history request repairs an incomplete candle left by disconnection.
+ if(!old||(stream?(!old.stream||update>=old.update):ts<minuteBoundary()||!old.stream)){
+  minuteBars.set(ts,{ts,o,h,l,c,stream,update});
+ }
+ for(const key of minuteBars.keys())if(key<minuteBoundary()-90*60000)minuteBars.delete(key);
+ if(draw)renderMinutes();
+ return true;
+}
+function renderMinutes(){
+ if(!minuteSvg||selected!=='BTC'||chartChoice.BTC!=='1')return;
+ const end=minuteBoundary(),start=end-59*60000;
+ const bars=[...minuteBars.values()].filter(b=>b.ts>=start&&b.ts<=end).sort((a,b)=>a.ts-b.ts);
+ const latest=bars.at(-1),active=latest?.ts===end;
+ const live=upCtl.socket?.readyState===1&&minuteStreamAt>=upCtl.last&&clock()-minuteStreamAt<55000;
+ const state=!navigator.onLine?'오프라인':live?'실시간 수신':minuteHistoryFailed?'연결 재시도 중':latest?'실시간 연결 대기':'분봉 불러오는 중';
+ const shown=latest?state+' · 마지막 봉 '+kst.format(latest.ts).slice(0,5)+' KST'+(active?' (진행 중)':'') : state;
+ if(minuteStatus.textContent!==shown)minuteStatus.textContent=shown;
+ const ohlc=latest?'시가 '+ko(latest.o)+'  ·  고가 '+ko(latest.h)+'  ·  저가 '+ko(latest.l)+'  ·  종가 '+ko(latest.c):'';
+ if(minuteOhlc.textContent!==ohlc)minuteOhlc.textContent=ohlc;
+ const key=JSON.stringify([theme,end,bars.map(b=>[b.ts,b.o,b.h,b.l,b.c])]);
+ if(key===minutePaint)return;
+ minutePaint=key;
+ if(!latest){minuteSvg.replaceChildren();return}
+ const dark=theme==='dark',up=dark?'#ff8583':'#b9222a',down=dark?'#86b8ff':'#174eab',fg=dark?'#c9d7ce':'#4d6554',grid=dark?'#314334':'#dbe3d7';
+ const hi=Math.max(...bars.map(v=>v.h)),lo=Math.min(...bars.map(v=>v.l));
+ const pad=Math.max(1000,(hi-lo)*.11),min=lo-pad,max=hi+pad;
+ const y=p=>16+166*(max-p)/(max-min);
+ const nodes=[];
+ for(let i=0;i<4;i++){
+  const row=16+i*(166/3),price=max-i*(max-min)/3;
+  nodes.push(secNode('line',{x1:8,x2:336,y1:row,y2:row,stroke:grid}),secNode('text',{x:342,y:row+3,fill:fg,'font-size':10},ko(price)));
+ }
+ for(const v of bars){
+  const x=10+(v.ts-start)/60000*5.45,color=v.c>=v.o?up:down;
+  nodes.push(secNode('line',{x1:x,x2:x,y1:y(v.h),y2:y(v.l),stroke:color,'stroke-width':1.2}),
+   secNode('rect',{x:x-1.65,y:Math.min(y(v.o),y(v.c)),width:3.3,height:Math.max(1.6,Math.abs(y(v.o)-y(v.c))),fill:color,'data-candle':v.ts,'data-close':v.c}));
+ }
+ const label=ts=>kst.format(ts).slice(0,5);
+ nodes.push(secNode('text',{x:8,y:208,fill:fg,'font-size':10},label(start)),secNode('text',{x:336,y:208,fill:fg,'font-size':10,'text-anchor':'end'},label(end)+' KST'));
+ minuteSvg.replaceChildren(...nodes);
+}
+async function refreshMinutes(){
+ if(!minuteSvg||!minuteNeedsHistory||minuteHistoryBusy||clock()<minuteRetryAt||!reserveUpRest())return;
+ minuteHistoryBusy=true;minuteNeedsHistory=false;
+ try{
+  const bars=await json('https://api.upbit.com/v1/candles/minutes/1?market=KRW-BTC&count=60',7000);
+  if(!Array.isArray(bars)||!bars.length)throw new Error('invalid candles');
+  for(const bar of bars)takeMinute(bar,false,false);
+  minuteHistoryFailed=false;
+ }catch{minuteHistoryFailed=true;minuteNeedsHistory=true;minuteRetryAt=clock()+30000}
+ finally{minuteHistoryBusy=false;renderMinutes()}
 }
 function drawDetailChart(code){
  const frame=chartChoice[code];
- secSvg=null;secStatus=null;
+ secSvg=null;secStatus=null;minuteSvg=null;minuteStatus=null;minuteOhlc=null;
  for(const button of periods.querySelectorAll('button')){
   button.disabled=code!=='BTC'&&button.dataset.interval==='1S';
   button.setAttribute('aria-pressed',String(button.dataset.interval===frame));
   if(button.disabled){button.title='현재 시세 공급원은 ETF 1초봉을 제공하지 않아요';button.setAttribute('aria-describedby','period-note')}
   else{button.removeAttribute('title');button.removeAttribute('aria-describedby')}
  }
- intervalNote.textContent=code==='BTC'?(frame==='1S'?'체결이 없는 초에는 캔들을 그리지 않아요.':''):'ETF 1초봉은 현재 공급원에서 제공하지 않아요.';
+ intervalNote.textContent=code==='BTC'?(frame==='1S'?'체결이 없는 초에는 캔들을 그리지 않아요.':frame==='1'?'업비트 KRW-BTC · 최근 60분':'')
+  :frame==='1'?'1분봉은 봉 하나의 길이예요. 갱신은 공급원 시세와 거래시간을 따르며, 장외에는 멈춰 보일 수 있어요.':'ETF 1초봉은 현재 공급원에서 제공하지 않아요.';
  intervalNote.hidden=!intervalNote.textContent;
  if(code==='BTC'&&frame==='1S'){
   const wrap=document.createElement('div');wrap.className='second-candles';
   secStatus=document.createElement('p');
   secSvg=secNode('svg',{viewBox:'0 0 416 220',role:'img','aria-label':'최근 60초 비트코인 원화 초봉 차트'});
   wrap.append(secStatus,secSvg);chartEl.replaceChildren(wrap);
-  renderSeconds();getSecondHistory();
+  secondNeedsHistory=true;renderSeconds();getSecondHistory();
+  return;
+ }
+ if(code==='BTC'&&frame==='1'){
+  const wrap=document.createElement('div');wrap.className='second-candles minute-candles';
+  minuteStatus=document.createElement('p');minuteOhlc=document.createElement('p');
+  minuteSvg=secNode('svg',{viewBox:'0 0 416 220',role:'img','aria-label':'최근 60분 비트코인 원화 1분봉 차트'});
+  wrap.append(minuteStatus,minuteOhlc,minuteSvg);chartEl.replaceChildren(wrap);
+  minutePaint='';minuteNeedsHistory=true;renderMinutes();refreshMinutes();
   return;
  }
  widget(chartEl,all[code],true,chartPeriods.find(([key])=>key===frame));
@@ -285,7 +367,7 @@ document.querySelectorAll('[data-symbol]').forEach(b=>{
  b.closest('.card').addEventListener('click',e=>{if(!e.target.closest('a,button,iframe'))detail(b.dataset.symbol)});
 });
 document.querySelectorAll('[data-close]').forEach(b=>b.addEventListener('click',()=>$(b.dataset.close).close()));
-$('details').addEventListener('close',()=>{selected=null;secSvg=null;secStatus=null;$('detail-chart').replaceChildren()});
+$('details').addEventListener('close',()=>{selected=null;secSvg=null;secStatus=null;minuteSvg=null;minuteStatus=null;minuteOhlc=null;$('detail-chart').replaceChildren()});
 $('theme').addEventListener('click',()=>{theme=theme==='dark'?'light':'dark';storage.set('bok-theme',theme);applyTheme();loadedQuotes=false;if(!document.body.classList.contains('launch')){quotes();loadedQuotes=true}if(selected)detail(selected,true)});
 let wantWake=false,screenLock=null,wakePending=false;
 async function keepAwake(){
@@ -324,9 +406,17 @@ async function installApp(){if(pendingInstall){const p=pendingInstall;pendingIns
   $('enter-board').focus({preventScroll:true});
  });
 if(isInstalled()){$('install').classList.add('off');$('home-install').classList.add('off');}
-function resume(){if(!document.hidden&&!document.body.classList.contains('launch')){upCtl.open();bnCtl.open();upCtl.stall();bnCtl.stall();fetchFx();fallback();keepAwake();render()}}
-document.addEventListener('visibilitychange',resume);window.addEventListener('online',resume);
+function resume(){if(!document.hidden&&!document.body.classList.contains('launch')){
+ upCtl.stall();bnCtl.stall();upCtl.open();bnCtl.open();fetchFx();
+ if(minuteSvg){minuteNeedsHistory=true;renderMinutes();refreshMinutes()}
+ if(secSvg){secondNeedsHistory=true;renderSeconds();getSecondHistory()}
+ fallback();keepAwake();render();
+}}
+document.addEventListener('visibilitychange',resume);window.addEventListener('online',resume);window.addEventListener('offline',()=>{renderMinutes();renderSeconds()});
 applyTheme();quotes();resume();setInterval(render,1000);
-setInterval(()=>{if(!document.hidden&&secSvg)renderSeconds()},1000);
-setInterval(()=>{if(!document.hidden&&!document.body.classList.contains('launch')){bnCtl.stall();upCtl.open();bnCtl.open();fallback();fetchFx()}},15000);
+setInterval(()=>{if(!document.hidden){
+ if(secSvg){renderSeconds();if(secondNeedsHistory)getSecondHistory()}
+ if(minuteSvg){renderMinutes();refreshMinutes()}
+}},1000);
+setInterval(()=>{if(!document.hidden&&!document.body.classList.contains('launch')){upCtl.stall();bnCtl.stall();upCtl.open();bnCtl.open();fallback();fetchFx()}},15000);
 if('serviceWorker' in navigator&&/^https?:$/.test(location.protocol))navigator.serviceWorker.register('./sw.js').catch(()=>{});
